@@ -8,6 +8,7 @@ import '../../ai/soniox_languages.dart';
 import '../../state/recorder_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/widgets.dart';
+import '../widgets/litellm_settings.dart';
 
 /// Processing choices apply to the next recording.
 class SettingsScreen extends StatelessWidget {
@@ -45,6 +46,8 @@ class SettingsScreen extends StatelessWidget {
                     title: '自动转写',
                     subtitle: c.speechProvider == SttProvider.moss
                         ? '录音结束后生成文字'
+                        : c.speechProvider == SttProvider.litellm
+                        ? '不支持实时转写，请在录音详情中转写'
                         : '录音时生成文字',
                     value: c.autoTranscribe,
                     onChanged: c.setAutoTranscribe,
@@ -63,7 +66,11 @@ class SettingsScreen extends StatelessWidget {
                     _TranscriptLanguageSelector(controller: c),
                   ] else if (c.speechProvider == SttProvider.moss)
                     _MossKeyField(controller: c)
-                  else
+                  else if (c.speechProvider == SttProvider.litellm) ...[
+                    LiteLlmSettingsSection(controller: c),
+                    const SizedBox(height: 14),
+                    _TranscriptLanguageSelector(controller: c),
+                  ] else
                     _AppleLanguageSettings(controller: c),
                   if (c.isLiveSession) ...[
                     const SizedBox(height: 12),
@@ -75,7 +82,8 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (c.speechProvider != SttProvider.moss) ...[
+                  if (c.speechProvider != SttProvider.moss &&
+                      c.speechProvider != SttProvider.litellm) ...[
                     const Divider(height: 28),
                     _SttModeSelector(controller: c),
                   ],

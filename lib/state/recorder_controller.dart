@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../ai/soniox_stt.dart';
 import '../ai/moss_stt.dart';
+import '../ai/litellm_stt.dart';
 import '../ai/soniox_stt_stream.dart';
 import '../ai/soniox_languages.dart';
 import '../ai/stt_types.dart';
@@ -56,12 +57,14 @@ class RecorderController extends ChangeNotifier {
     AppleSpeechService? appleSpeech,
     SonioxSttService? sonioxSpeech,
     MossSttService? mossSpeech,
+    LiteLlmSttService? liteLlmSpeech,
     MossJobStore? mossJobStore,
     this.recordingShortcutScanTimeout = const Duration(seconds: 30),
   }) : _ble = ble ?? BleService(),
        _appleSpeech = appleSpeech ?? AppleSpeechService(),
        _sonioxStt = sonioxSpeech ?? SonioxSttService(),
        _mossStt = mossSpeech ?? MossSttService(),
+       _liteLlmStt = liteLlmSpeech ?? LiteLlmSttService(),
        _persistedDeviceLoader = persistedDeviceLoader ?? DeviceStore.load {
     _subs.add(
       _ble.scanResults.listen((list) {
@@ -293,6 +296,10 @@ class RecorderController extends ChangeNotifier {
     final s = await AppSettingsStore.load();
     if (s.sonioxApiKey != null) _sonioxStt.apiKeyOverride = s.sonioxApiKey;
     _mossStt.apiKeyOverride = s.mossApiKey;
+    _liteLlmStt
+      ..baseUrl = s.liteLlmBaseUrl
+      ..apiKey = s.liteLlmApiKey
+      ..model = s.liteLlmModel;
     autoTranscribe = s.autoTranscribe;
     autoRealtime = s.autoRealtime;
     transcriptLanguage = s.transcriptLanguage;
@@ -334,6 +341,9 @@ class RecorderController extends ChangeNotifier {
         mossApiKey: _mossStt.apiKeyOverride,
         autoTranscribe: autoTranscribe,
         autoRealtime: autoRealtime,
+        liteLlmBaseUrl: _liteLlmStt.baseUrl,
+        liteLlmApiKey: _liteLlmStt.apiKey,
+        liteLlmModel: _liteLlmStt.model,
         transcriptLanguage: transcriptLanguage,
         sttMode: sttMode,
         translationTargetLanguage: translationTargetLanguage,
@@ -458,7 +468,8 @@ class RecorderController extends ChangeNotifier {
     mode: speechProvider == SttProvider.moss
         ? SttDisplayMode.transcription
         : sttMode,
-    enabled: autoTranscribe,
+    // LiteLLM is file-only: no live stream, transcribe from recording details.
+    enabled: autoTranscribe && speechProvider != SttProvider.litellm,
     appleReady: appleSpeechReady,
     appleTranslationReady: appleTranslationAvailable,
     sonioxKey: _sonioxStt.apiKey,
@@ -482,6 +493,8 @@ class RecorderController extends ChangeNotifier {
       ? config.appleReady && config.sourceLanguage.isNotEmpty
       : config.provider == SttProvider.moss
       ? config.mossKey?.isNotEmpty == true
+      : config.provider == SttProvider.litellm
+      ? _liteLlmStt.isConfigured
       : config.sonioxKey?.isNotEmpty == true;
   bool get _activeSttConfigured => _isConfigured(_activeConfiguration);
   bool get _activeAutoTranscribe => _activeConfiguration.enabled;
@@ -688,6 +701,7 @@ class RecorderController extends ChangeNotifier {
 
   String _speechErrorMessage(Object error) {
     if (error is MossException) return error.message;
+    if (error is LiteLlmSttException) return error.message;
     final code = error is PlatformException ? error.code : error.toString();
     return switch (code) {
       'unsupported' => '此设备不支持设备端处理，请在设置中选择云端语音服务',
@@ -1638,6 +1652,29 @@ class RecorderController extends ChangeNotifier {
 
   bool get sonioxConfigured => _sonioxStt.isConfigured;
 
+  String? get liteLlmBaseUrl => _liteLlmStt.baseUrl;
+  String? get liteLlmApiKeyStored => _liteLlmStt.apiKey;
+  String? get liteLlmModel => _liteLlmStt.model;
+  bool get liteLlmConfigured => _liteLlmStt.isConfigured;
+
+  Future<void> saveLiteLlmSettings({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+  }) async {
+    String? clean(String value) {
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+
+    _liteLlmStt
+      ..baseUrl = clean(baseUrl)
+      ..apiKey = clean(apiKey)
+      ..model = clean(model);
+    notifyListeners();
+    await _persistSettings(strict: true);
+  }
+
   void clearTranscript() {
     transcript = '';
     transcriptPartial = null;
@@ -2059,6 +2096,23 @@ class RecorderController extends ChangeNotifier {
         onProgress: onProgress,
       );
     }
+    if (config.provider == SttProvider.litellm) {
+      final wavPath = await _convertExportToWav(path);
+      if (isCurrent != null && !isCurrent()) {
+        throw PlatformException(code: 'cancelled');
+      }
+      if (!wavPath.endsWith('.wav')) {
+        throw PlatformException(code: 'audio_invalid');
+      }
+      return _liteLlmStt.transcribeWav(
+        wavPath,
+        language: config.sourceLanguage == 'auto'
+            ? null
+            : config.sourceLanguage,
+        onProgress: onProgress,
+        isCurrent: isCurrent,
+      );
+    }
     return _sonioxStt.transcribePath(
       path,
       language: config.sourceLanguage == 'auto' ? null : config.sourceLanguage,
@@ -2249,6 +2303,7 @@ class RecorderController extends ChangeNotifier {
   int pcmFramesDecoded = 0;
   final SonioxSttService _sonioxStt;
   final MossSttService _mossStt;
+  final LiteLlmSttService _liteLlmStt;
   late final MossJobQueue _mossJobs;
   final AppleSpeechService _appleSpeech;
   SttProvider speechProvider = SttProvider.soniox;
@@ -4432,6 +4487,7 @@ class RecorderController extends ChangeNotifier {
     unawaited(_player.dispose());
     unawaited(_realtime.dispose());
     _sonioxStt.dispose();
+    _liteLlmStt.dispose();
     _mossJobs.dispose();
     unawaited(_appleSpeech.dispose());
     _wifi.dispose();

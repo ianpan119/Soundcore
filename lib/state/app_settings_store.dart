@@ -70,10 +70,16 @@ class AppSettings {
     this.translationTargetLanguage = 'zh',
     this.ownerLanguage = 'zh',
     this.guestLanguage = 'en',
+    this.liteLlmBaseUrl,
+    this.liteLlmApiKey,
+    this.liteLlmModel,
   });
 
   final String? sonioxApiKey;
   final String? mossApiKey;
+  final String? liteLlmBaseUrl;
+  final String? liteLlmApiKey;
+  final String? liteLlmModel;
 
   /// Null means an existing install has not selected a provider yet.
   final SttProvider? speechProvider;
@@ -98,6 +104,9 @@ class AppSettings {
     String? translationTargetLanguage,
     String? ownerLanguage,
     String? guestLanguage,
+    String? liteLlmBaseUrl,
+    String? liteLlmApiKey,
+    String? liteLlmModel,
     bool clearSoniox = false,
     bool clearMoss = false,
   }) {
@@ -114,6 +123,9 @@ class AppSettings {
           translationTargetLanguage ?? this.translationTargetLanguage,
       ownerLanguage: ownerLanguage ?? this.ownerLanguage,
       guestLanguage: guestLanguage ?? this.guestLanguage,
+      liteLlmBaseUrl: liteLlmBaseUrl ?? this.liteLlmBaseUrl,
+      liteLlmApiKey: liteLlmApiKey ?? this.liteLlmApiKey,
+      liteLlmModel: liteLlmModel ?? this.liteLlmModel,
     );
   }
 
@@ -130,6 +142,9 @@ class AppSettings {
     'translationTargetLanguage': translationTargetLanguage,
     'ownerLanguage': ownerLanguage,
     'guestLanguage': guestLanguage,
+    if (liteLlmBaseUrl?.isNotEmpty ?? false) 'liteLlmBaseUrl': liteLlmBaseUrl,
+    if (liteLlmApiKey?.isNotEmpty ?? false) 'liteLlmApiKey': liteLlmApiKey,
+    if (liteLlmModel?.isNotEmpty ?? false) 'liteLlmModel': liteLlmModel,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> map) {
@@ -158,6 +173,9 @@ class AppSettings {
       translationTargetLanguage: _str(map['translationTargetLanguage']) ?? 'zh',
       ownerLanguage: ownerLanguage,
       guestLanguage: guestLanguage,
+      liteLlmBaseUrl: _str(map['liteLlmBaseUrl']),
+      liteLlmApiKey: _str(map['liteLlmApiKey']),
+      liteLlmModel: _str(map['liteLlmModel']),
     );
   }
 

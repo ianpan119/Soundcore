@@ -1,7 +1,8 @@
 enum SttProvider {
   apple('Apple 设备端'),
   soniox('Soniox'),
-  moss('MOSS Pro');
+  moss('MOSS Pro'),
+  litellm('LiteLLM');
 
   const SttProvider(this.label);
   final String label;
