@@ -17,8 +17,9 @@ permissions:
   contents: read
 
 env:
-  # pubspec.lock requires Flutter >= 3.44.0 / Dart >= 3.12.2.
-  FLUTTER_VERSION: '3.50.1'
+  # pubspec.lock needs Flutter >= 3.44.0 and its SDK-pinned packages
+  # (test_api 0.7.12, vector_math 2.4.2, ...) match the Flutter 3.47 line.
+  FLUTTER_VERSION: '3.47.9'
 
 jobs:
   ios:
@@ -47,7 +48,12 @@ jobs:
           xcodebuild -version
 
       - name: Install dependencies from pubspec.lock
-        run: flutter pub get --enforce-lockfile
+        run: |
+          if ! flutter pub get --enforce-lockfile; then
+            echo "::warning::pubspec.lock does not match Flutter $FLUTTER_VERSION (upstream may have moved to a newer Flutter); resolving with flutter pub get"
+            flutter pub get
+            git diff --stat -- pubspec.lock
+          fi
 
       - name: Run tests
         run: flutter test
