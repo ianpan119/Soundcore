@@ -10,6 +10,8 @@ import 'package:http/http.dart' as http;
 import 'progress_multipart.dart';
 import 'stt_types.dart';
 
+const liteLlmChinesePrompt = '若內容為中文，請以繁體中文（臺灣用語）逐字轉錄；其他語言請保留原文。';
+
 /// Errors from an OpenAI-compatible `/audio/transcriptions` endpoint (for
 /// example a self-hosted LiteLLM proxy). Messages never include the API key or
 /// the response body.
@@ -210,8 +212,13 @@ class LiteLlmSttService {
       ..fields['model'] = model
       ..fields['response_format'] = 'json';
     final lang = language?.trim();
-    if (lang != null && lang.isNotEmpty && lang != 'auto') {
+    final hasExplicitLanguage =
+        lang != null && lang.isNotEmpty && lang != 'auto';
+    if (hasExplicitLanguage) {
       request.fields['language'] = lang;
+    }
+    if (!hasExplicitLanguage || lang.toLowerCase().startsWith('zh')) {
+      request.fields['prompt'] = liteLlmChinesePrompt;
     }
     request.files.add(
       multipartFileWithProgress(

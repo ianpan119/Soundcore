@@ -87,7 +87,7 @@ _Upload _parse(http.Request request) {
       upload.filename = filename.group(1)!;
       upload.file = Uint8List.fromList(latin1.encode(content));
     } else {
-      upload.fields[name] = content;
+      upload.fields[name] = utf8.decode(latin1.encode(content));
     }
   }
   return upload;
@@ -155,6 +155,7 @@ void main() {
       'model': 'gemini-3.5-transcribe',
       'response_format': 'json',
       'language': 'zh',
+      'prompt': '若內容為中文，請以繁體中文（臺灣用語）逐字轉錄；其他語言請保留原文。',
     });
     expect(upload.filename, 'segment-01.wav');
     expect(String.fromCharCodes(upload.file, 0, 4), 'RIFF');
@@ -167,6 +168,40 @@ void main() {
     expect(stages, contains(SttFileStage.processing));
     expect(stages.last, SttFileStage.fetching);
   });
+
+  for (final (language, sentLanguage, expectsPrompt)
+      in <(String?, String?, bool)>[
+        (null, null, true),
+        (' ', null, true),
+        ('auto', null, true),
+        (' ZH-TW ', 'ZH-TW', true),
+        ('en', 'en', false),
+      ]) {
+    test(
+      'sets multipart prompt and language for ${jsonEncode(language)}',
+      () async {
+        final path = await _writeWav(
+          _wav(sampleRate: 16000, channels: 1, frames: 1600),
+        );
+        final uploads = <_Upload>[];
+        final service = _service((request) async {
+          uploads.add(_parse(request));
+          return _json({'text': 'transcript'});
+        });
+
+        await service.transcribeWav(path, language: language);
+
+        final upload = uploads.single;
+        expect(upload.fields, {
+          'model': 'gemini-3.5-transcribe',
+          'response_format': 'json',
+          'language': ?sentLanguage,
+          if (expectsPrompt) 'prompt': '若內容為中文，請以繁體中文（臺灣用語）逐字轉錄；其他語言請保留原文。',
+        });
+        expect(upload.filename, 'segment-01.wav');
+      },
+    );
+  }
 
   test('splits long audio into overlapping segments and merges text', () async {
     final path = await _writeWav(
