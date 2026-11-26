@@ -195,7 +195,12 @@ void main() {
       'lib/main.dart': ["'Anker 錄音豆'"],
       'lib/ui/shell.dart': ["'設定'"],
       settings: ["'語音與翻譯'", "'錄音結束後產生文字'", "'搜尋語言或代碼'"],
-      ble: ["'連線逾時。請靠近裝置後重試。'", "'藍牙權限被拒絕。請允許Anker 錄音豆使用藍牙後重試。'"],
+      ble: [
+        "'連線逾時。請靠近裝置後重試。'",
+        "'藍牙權限被拒絕。請允許 Anker 錄音豆使用藍牙後重試。'",
+        "'系統設定 → 隱私權與安全性 → 藍牙 → 啟用本 App 後重試。'",
+        "'若仍卡住：完全結束 App 後重開（macOS 權限提示）。'",
+      ],
       'lib/ui/widgets/litellm_settings.dart': ["'LiteLLM 網址'"],
       'lib/ui/screens/device_screen.dart': ["'配對綁定'", "'恢復原廠設定'"],
       'lib/ui/screens/files_screen.dart': ["'尚無本機錄音'", "'下拉重新整理錄音清單。'"],
