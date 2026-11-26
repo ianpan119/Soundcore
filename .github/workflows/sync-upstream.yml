@@ -1,9 +1,11 @@
 name: Sync upstream
 
-# Merges tacshi/Soundcore main into this fork's main every day, then builds the
-# result. Never force-pushes: on a merge conflict, or when upstream changes
-# files under .github/workflows (GITHUB_TOKEN may not push those), the job
-# fails and opens an issue so the merge can be done by hand.
+# Merges tacshi/Soundcore main into this fork's main every day, then builds and
+# releases the result (see build.yml). With nothing to merge, a main that never
+# got a release (its build was cancelled or failed) is built again.
+# Never force-pushes: on a merge conflict, or when upstream changes files under
+# .github/workflows (GITHUB_TOKEN may not push those), the job fails and opens
+# an issue so the merge can be done by hand.
 on:
   schedule:
     - cron: '23 19 * * *' # 03:23 Asia/Taipei
@@ -40,10 +42,13 @@ jobs:
       issues: write
     outputs:
       changed: ${{ steps.merge.outputs.changed }}
+      build: ${{ steps.merge.outputs.build }}
       sha: ${{ steps.merge.outputs.sha }}
     env:
       UPSTREAM_URL: https://github.com/tacshi/Soundcore.git
       UPSTREAM_BRANCH: main
+      # Same list as NOT_APP in build.yml: paths that never change the iOS app.
+      NOT_APP: '^(\.github/|docs/|test/|android/|macos/|linux/|windows/|web/|scripts/)|\.md$|^(LICENSE|\.gitignore|analysis_options\.yaml)$'
     steps:
       - name: Check out fork main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +58,9 @@ jobs:
 
       - name: Merge upstream
         id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           files="$RUNNER_TEMP/sync-files.txt"
@@ -66,8 +74,23 @@ jobs:
           echo "Fork main: $(git rev-parse HEAD)  upstream: $upstream_sha"
 
           if git merge-base --is-ancestor "$upstream_sha" HEAD; then
-            echo "Fork already contains upstream; nothing to do."
+            echo "Fork already contains upstream; nothing to merge."
             echo "changed=false" >> "$GITHUB_OUTPUT"
+            # Catch up a main that never got released because its build was
+            # cancelled (e.g. no macOS runner available) or failed: build it
+            # again and let the release job in build.yml decide.
+            head=$(git rev-parse HEAD)
+            git fetch --quiet --force --tags origin
+            prev=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
+            if [ -n "$prev" ] && prev_sha=$(git rev-parse --verify --quiet "refs/tags/$prev^{commit}") \
+              && { git merge-base --is-ancestor "$head" "$prev_sha" \
+                   || [ -z "$(git diff --name-only "$prev_sha" "$head" | grep -Ev "$NOT_APP" || true)" ]; }; then
+              echo "main is covered by release $prev."
+            else
+              echo "::notice::main $head has no release yet; building it again."
+              echo "build=true" >> "$GITHUB_OUTPUT"
+              echo "sha=$head" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
 
@@ -93,6 +116,7 @@ jobs:
             exit 1
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Open or update an issue
@@ -147,7 +171,7 @@ jobs:
     # release job needs contents: write; the test/build job stays read-only.
     name: Build and release merged main
     needs: sync
-    if: needs.sync.outputs.changed == 'true'
+    if: needs.sync.outputs.build == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/build.yml
