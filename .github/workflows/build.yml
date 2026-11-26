@@ -76,6 +76,32 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      # Localize only this build checkout so upstream sources merge unchanged.
+      - name: Install OpenCC
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          HOMEBREW_NO_ENV_HINTS: '1'
+        run: |
+          command -v opencc >/dev/null || brew install opencc
+          opencc --version
+
+      - name: Test zh-Hant converter
+        working-directory: tool/zh_hant
+        run: |
+          dart pub get
+          dart test
+
+      - name: Convert UI text to Traditional Chinese (Taiwan)
+        working-directory: tool/zh_hant
+        run: |
+          dart run bin/zh_hant.dart apply --root ../..
+          cd ../..
+          git diff --stat
+
+      - name: Run tests (zh-Hant build)
+        run: flutter test
+
       - name: Build iOS (release, no code signing)
         run: flutter build ios --release --no-codesign
 

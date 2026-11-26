@@ -2,7 +2,9 @@ name: Sync upstream
 
 # Merges tacshi/Soundcore main into this fork's main every day, then builds and
 # releases the result (see build.yml). With nothing to merge, a main that never
-# got a release (its build was cancelled or failed) is built again.
+# got a release (its build was cancelled or failed) is built again. The reusable
+# build applies tool/zh_hant after the merge; translations are never committed,
+# so there are no translation conflicts and no localization step in this job.
 # Never force-pushes: on a merge conflict, or when upstream changes files under
 # .github/workflows (GITHUB_TOKEN may not push those), the job fails and opens
 # an issue so the merge can be done by hand.
@@ -155,6 +157,10 @@ jobs:
             echo 'git merge upstream/main   # resolve conflicts, keep the LiteLLM provider'
             echo 'git push origin main      # no --force'
             echo '```'
+            echo
+            echo 'Keep `lib/` identical to upstream except for the fork’s LiteLLM files. Never commit converted text.'
+            echo 'The reusable build applies `tool/zh_hant` after the merge; there is no separate localization step.'
+            echo 'If the zh-Hant converter test fails (e.g. upstream changed the speaker regex), update `tool/zh_hant/zh_hant.yaml`.'
           } > "$body"
           export TITLE="Upstream sync blocked ($REASON) at ${UPSTREAM_SHA:0:12}"
           existing=$(gh issue list --state open --limit 100 --json number,title \
