@@ -2,9 +2,23 @@ name: Build
 
 # Tests the app and builds an unsigned iOS IPA. Uses no secrets; the IPA must
 # be re-signed (e.g. with Sideloadly/AltStore or Xcode) before installing.
+#
+# Builds of main are also published as a GitHub Release (tag
+# v<pubspec version>-<short sha>, assets: the unsigned IPA and its .sha256).
+# The Mac mini's release watch (server-ops release_watch.py, AppStore bot)
+# signs each new release in SignTools and sends Ian the install link. A main
+# commit is not released when it is already covered by an existing release, or
+# when nothing that goes into the iOS app changed since the last release
+# (only CI, docs, tests or other platforms).
 on:
   push:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to build (defaults to the branch head); on main it is released when new
+        type: string
+        required: false
+        default: ''
   workflow_call:
     inputs:
       ref:
@@ -28,6 +42,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    outputs:
+      name: ${{ steps.ipa.outputs.name }}
+      sha: ${{ steps.ipa.outputs.sha }}
+      version: ${{ steps.ipa.outputs.version }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,7 +91,12 @@ jobs:
           (cd dist && /usr/bin/zip -qry "$name.ipa" Payload)
           rm -rf dist/Payload
           (cd dist && shasum -a 256 "$name.ipa" | tee "$name.ipa.sha256")
+          # pubspec "version: 1.2.3+4" -> "1.2.3" (the release tag drops the build number)
+          version=$(sed -n 's/^version:[[:space:]]*\([0-9][0-9A-Za-z.-]*\).*/\1/p' pubspec.yaml | head -n 1)
+          [[ "$version" =~ ^[0-9][0-9A-Za-z.-]*$ ]] || { echo "::error::cannot read version from pubspec.yaml"; exit 1; }
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,3 +105,98 @@ jobs:
           path: dist/
           retention-days: 30
           if-no-files-found: error
+
+  release:
+    name: Publish release (main only)
+    needs: ios
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: soundcore-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ needs.ios.outputs.sha }}
+      NAME: ${{ needs.ios.outputs.name }}
+      VERSION: ${{ needs.ios.outputs.version }}
+      # Paths that never change the iOS app: no release when only these changed.
+      NOT_APP: '^(\.github/|docs/|test/|android/|macos/|linux/|windows/|web/|scripts/)|\.md$|^(LICENSE|\.gitignore|analysis_options\.yaml)$'
+    steps:
+      - name: Check out main history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide whether to release
+        id: plan
+        run: |
+          set -euo pipefail
+          git fetch --quiet --force --tags origin
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$VERSION" =~ ^[0-9][0-9A-Za-z.-]*$ ]] || { echo "::error::bad build outputs"; exit 1; }
+          tag="v${VERSION}-${SHA:0:7}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          skip() { echo "::notice::No release: $1"; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          git merge-base --is-ancestor "$SHA" origin/main || skip "$SHA is not on main"
+          prev=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
+          prev_sha=""
+          if [ -n "$prev" ]; then
+            prev_sha=$(git rev-parse --verify --quiet "refs/tags/$prev^{commit}") || { echo "::error::tag $prev of the latest release is missing"; exit 1; }
+            git merge-base --is-ancestor "$SHA" "$prev_sha" && skip "already covered by release $prev"
+            app_changes=$(git diff --name-only "$prev_sha" "$SHA" | grep -Ev "$NOT_APP" || true)
+            [ -n "$app_changes" ] || skip "only CI/docs/tests/other platforms changed since $prev"
+          fi
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "prev_sha=$prev_sha" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "Release $tag (previous: ${prev:-none})"
+
+      - name: Download IPA
+        if: steps.plan.outputs.publish == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.ios.outputs.name }}
+          path: dist
+
+      - name: Create release
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          PREV: ${{ steps.plan.outputs.prev }}
+          PREV_SHA: ${{ steps.plan.outputs.prev_sha }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          (cd dist && shasum -a 256 -c "$NAME.ipa.sha256")
+          notes="$RUNNER_TEMP/notes.md"
+          url="$SERVER/$GH_REPO"
+          {
+            echo "未簽名 iOS IPA，從 main 的 [\`${SHA:0:7}\`]($url/commit/$SHA) 建置（版本 ${VERSION}）。"
+            echo "Mac mini 的 SignTools 會自動簽名，AppStore 機器人會傳安裝連結。"
+            echo
+            if [ -n "$PREV" ]; then
+              total=$(git rev-list --count --no-merges "$PREV_SHA..$SHA")
+              echo "## 這版的變更（${PREV} 之後，共 ${total} 個 commit）"
+              echo
+              git log --no-merges --format='- %s (%h)' -n 30 "$PREV_SHA..$SHA"
+              [ "$total" -le 30 ] || echo "- ……其餘 $((total - 30)) 個見下方比較"
+              echo
+              echo "完整比較：$url/compare/$PREV...$TAG"
+            else
+              echo "## 第一個自動發布版（之後的版本會列出和上一版相比的變更）"
+              echo
+              git log --no-merges --format='- %s (%h)' -n 10 "$SHA"
+            fi
+          } > "$notes"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/$NAME.ipa" "dist/$NAME.ipa.sha256" --clobber
+          else
+            gh release create "$TAG" "dist/$NAME.ipa" "dist/$NAME.ipa.sha256" \
+              --target "$SHA" --title "Soundcore $TAG" --notes-file "$notes" --latest
+          fi
+          gh release view "$TAG" --json tagName,url,assets --jq '{tagName, url, assets: [.assets[].name]}'

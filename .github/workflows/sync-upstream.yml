@@ -142,11 +142,14 @@ jobs:
           fi
 
   build:
-    name: Build merged main
+    # Pushes made with GITHUB_TOKEN do not trigger the push workflow, so the
+    # merged main is built (and released, see build.yml) from here. The
+    # release job needs contents: write; the test/build job stays read-only.
+    name: Build and release merged main
     needs: sync
     if: needs.sync.outputs.changed == 'true'
     permissions:
-      contents: read
+      contents: write
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ needs.sync.outputs.sha }}
