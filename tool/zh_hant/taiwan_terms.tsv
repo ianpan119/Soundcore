@@ -1,0 +1,93 @@
+# Taiwan wording overrides, applied after OpenCC s2twp.
+#
+# Format: <OpenCC output><TAB><Taiwan wording>. Lines starting with # are
+# comments. Keys are matched on the s2twp output (Traditional), longest key
+# first, in a single left-to-right pass, so a replacement is never re-matched.
+# A key mapped to itself is a guard that stops a shorter key from matching
+# inside it (e.g. 熱點名稱 keeps 熱點名 from turning it into 熱點名稱稱).
+#
+# Keep keys in OpenCC output form: tests fail when s2t.json still changes a
+# key, or when a converted Dart string still contains an unguarded key.
+
+# --- OpenCC s2twp mistakes ---
+許可權	權限
+十六進位制	十六進位
+二進位制	二進位
+語言或程式碼	語言或代碼
+閘道器	閘道
+
+# --- Product, brand and Apple feature names as shown in Taiwan ---
+安克錄音豆	Anker 錄音豆
+操作按鈕	動作按鈕
+快捷錄音	捷徑錄音
+無線區域網	Wi‑Fi
+隱私與安全性	隱私權與安全性
+查詢	尋找
+
+# --- Transcription ---
+轉寫文本	逐字稿
+份轉寫	份逐字稿
+轉寫已複製	逐字稿已複製
+轉寫已儲存	逐字稿已儲存
+儲存轉寫，	儲存逐字稿，
+轉寫	轉錄
+文本	文字
+說話人	說話者
+
+# --- Device pairing and connection ---
+繫結	綁定
+解綁	解除綁定
+斷開連線	中斷連線
+已斷開	已中斷
+重連	重新連線
+重啟	重新啟動
+重置	重設
+出廠	原廠
+充電倉	充電盒
+倉	盒
+佩戴	配戴
+熱點名稱	熱點名稱
+熱點名	熱點名稱
+時間戳記	時間戳記
+時間戳	時間戳記
+序列號	序號
+會話	工作階段
+派生	衍生
+後臺	背景
+
+# --- Apps, settings and accounts ---
+應用檢測到	App 偵測到
+退出應用	結束 App
+本應用	本 App
+其他應用	其他 App
+在應用中	在 App 中
+在應用內	在 App 內
+到應用	到 App 的
+在設定中配置	在設定頁設定
+配置	設定
+自定義	自訂
+賬	帳
+郵箱	電子郵件
+充值	儲值
+訪問	存取
+IP 地址	IP 位址
+地址	網址
+
+# --- General UI wording ---
+超時	逾時
+響應	回應
+獲取	取得
+當前	目前
+檢測	偵測
+列表	清單
+本地	本機
+通過	透過
+生成	產生
+撤銷	復原
+補全	補齊
+暫無	尚無
+保存	儲存
+質量	品質
+條錄音	段錄音
+條 BLE	則 BLE
+條）	段）

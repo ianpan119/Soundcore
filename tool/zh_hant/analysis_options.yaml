@@ -1,0 +1,4 @@
+# This standalone Dart package does not use the app's Flutter lint package.
+analyzer:
+  language:
+    strict-casts: true

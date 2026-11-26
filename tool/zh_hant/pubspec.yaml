@@ -1,0 +1,10 @@
+name: soundcore_zh_hant
+publish_to: none
+environment:
+  sdk: ^3.8.0
+dependencies:
+  analyzer: '>=14.0.0 <15.0.0' # Keep compatible with CI's Dart 3.13.
+  path: ^1.9.0
+  yaml: ^3.1.0
+dev_dependencies:
+  test: ^1.32.0

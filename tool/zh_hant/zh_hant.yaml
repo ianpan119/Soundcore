@@ -1,0 +1,51 @@
+# Build-time Traditional Chinese (Taiwan) conversion for this fork.
+# The committed sources stay identical to upstream (Simplified Chinese); CI
+# converts a throwaway checkout before testing and building the IPA.
+# See tool/zh_hant/README.md.
+
+# OpenCC configuration (opencc -c <config>).
+opencc_config: s2twp.json
+
+# Glossary applied after OpenCC (Taiwan wording overrides).
+glossary: taiwan_terms.tsv
+
+# Dart sources: every string literal containing Han characters is converted,
+# except raw strings, RegExp(...) arguments, map-literal keys, index keys
+# (json['...']) and the `keep` entries below. Code and comments are untouched;
+# the glossary can add ASCII to converted literals (e.g. App).
+dart:
+  - lib
+  - test
+
+# Native files whose Han text is all user-facing (app name, notification and
+# dialog strings). Every contiguous non-ASCII run in them is converted.
+native:
+  - ios/Runner/Info.plist
+  - ios/Runner/AppleSpeechBridge.swift
+  - macos/Runner/Info.plist
+  - android/app/src/main/AndroidManifest.xml
+  - android/app/src/main/kotlin/com/anker/anker_recorder/RecordingSyncService.kt
+
+# Literals that must stay byte-identical because they are compared against
+# data from the device or other external sources. `literal` is the exact
+# source text including quotes. An entry that matches nothing is a warning.
+keep:
+  - file: lib/ble/advertisement.dart
+    literal: "'录音'"
+    reason: matched against BLE advertised device names
+
+# Literals replaced with a fixed text instead of being converted. An entry
+# that matches nothing fails the conversion, so an upstream change to these
+# literals is noticed instead of silently breaking parsing.
+rewrite:
+  - file: lib/ai/stt_types.dart
+    literal: "r'^说话人\\s+([^：\\r\\n]+)：'"
+    replacement: "r'^(?:说话人|說話人|說話者)\\s+([^：\\r\\n]+)：'"
+    reason: >-
+      Speaker prefixes are written into saved transcripts. The converted app
+      writes 說話者; transcripts saved by earlier builds use 说话人.
+
+# Info.plist keys added to the converted iOS build so system-provided UI
+# (share sheet, permission alerts, Translation) follows the device language.
+ios_info_plist_add:
+  CFBundleAllowMixedLocalizations: true
